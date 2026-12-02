@@ -283,7 +283,14 @@ function renderToday(){
 }
 
 /* ---------- haftalik xulosa (faqat JavaScript hisob) ---------- */
-function weekSummary(){
+async function weekSummary(){
+  // ma'lumot hali yuklanayotgan bo'lsa — tugashini kutamiz, aks holda xulosa nollar bilan chiqadi
+  if(loadingPromise) await loadingPromise;
+  if(!lastOk){
+    document.getElementById("weekSub").textContent="Ma'lumot hali yuklanmadi";
+    document.getElementById("weekList").innerHTML="<li>Internetni tekshirib, \"Yangilash\" tugmasini bosing.</li>";
+    document.getElementById("weekDlg").showModal(); return;
+  }
   const t1=new Date(startOfDay(new Date()).getTime()+864e5);   // ertangi kun boshi
   const t0=new Date(t1.getTime()-7*864e5);                       // 7 kun oldin
   const p0=new Date(t0.getTime()-7*864e5);                       // undan oldingi 7 kun
@@ -374,14 +381,18 @@ function renderLeads(){
 /* ---------- yuklash va yangilash ---------- */
 const NAMES={sotuvlar:"Sotuvlar",xarajatlar:"Xarajatlar",lidlar:"Lidlar"};
 const LOADERS={sotuvlar:loadSales,xarajatlar:loadExps,lidlar:loadLeads};
-let userPickedMonth=false, loading=false, lastOk=0;
+let userPickedMonth=false, loading=false, lastOk=0, loadingPromise=null;
 
 async function getCSV(url){
   const r=await fetch(url+"&t="+Date.now(),{cache:"no-store"}); const t=await r.text();
   if(!r.ok || /^\s*<!DOCTYPE|^\s*<html/i.test(t)) throw new Error("ochilmadi");
   return parseCSV(t);
 }
-async function refresh(){
+function refresh(){
+  if(!loadingPromise) loadingPromise=doRefresh().finally(()=>{ loadingPromise=null; });
+  return loadingPromise;
+}
+async function doRefresh(){
   if(loading) return; loading=true;
   const btn=document.getElementById("refreshBtn"); btn.disabled=true; btn.textContent="Yangilanmoqda…";
   const D={sales:[],exps:[],leads:[]}, S={sotuvlar:0,xarajatlar:0,lidlar:0}, failed=[];
@@ -425,7 +436,7 @@ function draw(){
 }
 
 document.getElementById("month").onchange=e=>{ userPickedMonth=true; render(e.target.value); };
-document.getElementById("refreshBtn").onclick=refresh;
+document.getElementById("refreshBtn").onclick=()=>refresh();
 document.getElementById("weekBtn").onclick=weekSummary;
 setInterval(refresh, REFRESH_MS);
 // telefon uxlab qolib, qaytib ochilganda — 5 daqiqadan oshgan bo'lsa darhol yangilash
