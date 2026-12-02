@@ -1,0 +1,18 @@
+{
+  "name": "Aslzoda — biznes paneli",
+  "short_name": "Aslzoda panel",
+  "description": "Aslzoda kelin liboslari: daromad, xarajat va lidlar paneli",
+  "lang": "uz",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "portrait",
+  "background_color": "#F8F4EC",
+  "theme_color": "#8C6A3B",
+  "icons": [
+    { "src": "belgi-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "belgi-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "belgi-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
