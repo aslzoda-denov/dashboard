@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aslzoda — biznes paneli</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&family=Montserrat:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root{
+    --gold:#8C6A3B; --ink:#2A2421; --cream:#F8F4EC;
+    --card:#FFFFFF; --line:#E8DFD0; --muted:#7A6F66;
+    --up:#2E7D4F; --down:#B3261E;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--cream);color:var(--ink);font-family:Montserrat,system-ui,sans-serif;font-size:15px;line-height:1.45}
+  .wrap{max-width:1180px;margin:0 auto;padding:20px 16px 40px}
+  header{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:14px;margin-bottom:18px}
+  h1{font-family:"Cormorant Garamond",serif;font-weight:600;font-size:34px;margin:0;line-height:1.1}
+  h1 small{display:block;font-family:Montserrat,sans-serif;font-size:13px;font-weight:500;color:var(--gold);letter-spacing:.08em;text-transform:uppercase;margin-bottom:4px}
+  .picker label{font-size:13px;color:var(--muted);margin-right:8px}
+  select{font:inherit;font-weight:600;color:var(--ink);background:var(--card);border:1px solid var(--gold);border-radius:10px;padding:9px 12px;min-width:170px}
+  .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:18px}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;border-top:3px solid var(--gold)}
+  .kpi .t{font-size:13px;color:var(--muted);font-weight:500}
+  .kpi .v{font-size:24px;font-weight:600;margin:6px 0 4px;white-space:nowrap}
+  .kpi .d{font-size:13px;font-weight:600}
+  .d.up{color:var(--up)} .d.down{color:var(--down)} .d.flat{color:var(--muted);font-weight:500}
+  .charts{display:grid;grid-template-columns:2fr 1fr;gap:14px;margin-bottom:18px}
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+  .panel h2{font-family:"Cormorant Garamond",serif;font-weight:600;font-size:22px;margin:0 0 10px}
+  .panel.wide{grid-column:1 / -1}
+  .chartbox{position:relative;height:260px}
+  .empty{color:var(--muted);font-size:14px;padding:30px 0;text-align:center}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th{text-align:left;color:var(--muted);font-weight:500;border-bottom:1px solid var(--line);padding:8px 6px}
+  td{border-bottom:1px solid var(--line);padding:9px 6px}
+  .tag{display:inline-block;background:var(--cream);border:1px solid var(--line);border-radius:20px;padding:1px 10px;font-size:12px}
+  .note{margin-top:16px;font-size:13px;color:var(--muted)}
+  .note.warn{color:var(--down)}
+  .err{background:#fff3f2;border:1px solid #f0c9c5;color:var(--down);border-radius:12px;padding:14px;margin-bottom:16px}
+  .kpis > *, .charts > *{min-width:0}
+  @media (max-width:860px){
+    .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .charts{grid-template-columns:minmax(0,1fr)}
+  }
+  @media (max-width:480px){
+    h1{font-size:32px}
+    .wrap{padding:16px 12px 32px}
+    .kpis{gap:10px}
+    .kpi{padding:12px 12px}
+    .kpi .v{font-size:17px;white-space:normal}
+    .kpi .d{font-size:12px}
+    .chartbox{height:230px}
+    .hide-sm{display:none}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1><small>Aslzoda kelin liboslari</small>Biznes paneli</h1>
+    <div class="picker"><label for="month">Oy</label><select id="month"></select></div>
+  </header>
+
+  <div id="error" class="err" hidden></div>
+
+  <section class="kpis" id="kpis"></section>
+
+  <section class="charts">
+    <div class="panel"><h2>Kunlik daromad</h2><div class="chartbox"><canvas id="cDaily"></canvas></div></div>
+    <div class="panel"><h2>Xarajat turlari</h2><div class="chartbox"><canvas id="cExp"></canvas></div></div>
+    <div class="panel wide"><h2>Lidlar manbalar bo'yicha</h2><div class="chartbox"><canvas id="cSrc"></canvas></div></div>
+  </section>
+
+  <section class="panel">
+    <h2>Oxirgi 10 ta lid</h2>
+    <table>
+      <thead><tr><th>Ism</th><th>Sana</th><th>Manba</th><th class="hide-sm">Telefon</th></tr></thead>
+      <tbody id="leads"></tbody>
+    </table>
+  </section>
+
+  <p class="note" id="skipped"></p>
+  <p class="note" id="updated"></p>
+</div>
+
+<script>
+/* ===== Ma'lumot manbalari (Google Sheets → Fayl → Ulashish → Vebga chop etish → CSV) ===== */
+const PUB = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTSnKnpg92qCsgRK8xiPwJOftm4Zdq4nCf7dPFJzTq4aqr9l5Gk7YykwIoT8CXMT5oPEj6H14mPIgu-/pub";
+const SOURCES = {
+  sotuvlar:   PUB + "?gid=1846060181&single=true&output=csv",
+  xarajatlar: PUB + "?gid=1735216296&single=true&output=csv",
+  lidlar:     PUB + "?gid=599580116&single=true&output=csv"   // "Lidlar_ochiq": telefon o'rtasi yashirilgan
+};
+
+/* Zaxira: internet bo'lmasa ko'rsatiladigan oxirgi saqlangan nusxa */
+const SNAPSHOT = {sana:"", sotuvlar:"Sana,Summa", xarajatlar:"Sana,Summa", lidlar:"Sana"};   // ochiq nusxada ma'lumot saqlanmaydi
+const OYLAR = ["Yanvar","Fevral","Mart","Aprel","May","Iyun","Iyul","Avgust","Sentyabr","Oktyabr","Noyabr","Dekabr"];
+const C = {gold:"#8C6A3B", ink:"#2A2421", cream:"#F8F4EC", line:"#E8DFD0", muted:"#7A6F66"};
+const PIE = ["#8C6A3B","#2A2421","#C9A46A","#B85C6B","#6E8B74","#D9CBB3"];
+
+/* ---------- yordamchi funksiyalar ---------- */
+function parseCSV(text){
+  const rows=[]; let row=[], f="", q=false;
+  for(let i=0;i<text.length;i++){
+    const ch=text[i];
+    if(q){
+      if(ch==='"'){ if(text[i+1]==='"'){f+='"';i++;} else q=false; }
+      else f+=ch;
+    } else if(ch==='"') q=true;
+    else if(ch===','){ row.push(f); f=""; }
+    else if(ch==='\n'){ row.push(f); rows.push(row); row=[]; f=""; }
+    else if(ch!=='\r') f+=ch;
+  }
+  if(f!=="" || row.length){ row.push(f); rows.push(row); }
+  return rows.filter(r=>r.some(c=>c.trim()!==""));
+}
+function toObjects(rows){
+  if(!rows.length) return [];
+  const h=rows[0].map(s=>s.trim().toLowerCase());
+  return rows.slice(1).map(r=>{const o={}; h.forEach((k,i)=>o[k]=(r[i]||"").trim()); return o;});
+}
+function col(o, ...names){ for(const n of names){ if(o[n]!==undefined) return o[n]; } return ""; }
+
+function parseDate(s){
+  s=(s||"").trim(); if(!s) return null; let m,d;
+  if((m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) d=new Date(+m[1],+m[2]-1,+m[3]);
+  else if((m=s.match(/^(\d{1,2})[./](\d{1,2})[./](\d{4})/))) d=new Date(+m[3],+m[2]-1,+m[1]);
+  else return null;
+  return isNaN(d) || d.getFullYear()<2000 ? null : d;
+}
+function parseMoney(s){
+  s=(s||"").replace(/[\s  ]/g,"").replace(/so'?m/i,"");
+  if(s==="") return null;
+  s=s.replace(/[.,](\d{1,2})$/,"");      // tiyinlarni tashlab yuborish
+  s=s.replace(/[.,]/g,"");
+  if(!/^-?\d+$/.test(s)) return null;
+  return Number(s);
+}
+const fmt = n => Math.round(n).toLocaleString("ru-RU").replace(/[  ,]/g," ");
+const som = n => fmt(n)+" so'm";
+const ym = d => d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0");
+const ymLabel = k => { const [y,m]=k.split("-"); return OYLAR[+m-1]+" "+y; };
+const prevYm = k => { let [y,m]=k.split("-").map(Number); m--; if(!m){m=12;y--;} return y+"-"+String(m).padStart(2,"0"); };
+function maskPhone(p){
+  p=(p||"").trim(); if(!p) return "";
+  if(p.includes("*")) return p;
+  const digits=p.replace(/\D/g,"");
+  if(digits.length<7) return "***";
+  return p.slice(0,7)+" *** ** "+digits.slice(-2);
+}
+function esc(s){ return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+
+/* ---------- ma'lumotni yig'ish ---------- */
+const DATA = {sales:[], exps:[], leads:[]};
+const SKIP = {sotuvlar:0, xarajatlar:0, lidlar:0};
+
+function loadSales(rows){
+  for(const o of toObjects(rows)){
+    const d=parseDate(col(o,"sana")), s=parseMoney(col(o,"summa"));
+    if(!d || s===null){ SKIP.sotuvlar++; continue; }
+    const stage=col(o,"to'lov bosqichi","tolov bosqichi").toLowerCase();
+    DATA.sales.push({d, sum:s, isSale: stage==="" || stage.startsWith("birinchi")});
+  }
+}
+function loadExps(rows){
+  for(const o of toObjects(rows)){
+    const d=parseDate(col(o,"sana")), s=parseMoney(col(o,"summa"));
+    if(!d || s===null){ SKIP.xarajatlar++; continue; }
+    DATA.exps.push({d, sum:s, type: col(o,"turi") || "Boshqa"});
+  }
+}
+function loadLeads(rows){
+  for(const o of toObjects(rows)){
+    const d=parseDate(col(o,"sana"));
+    if(!d){ SKIP.lidlar++; continue; }
+    DATA.leads.push({d, name: col(o,"ism") || "—", phone: maskPhone(col(o,"telefon")), src: col(o,"manba") || "Boshqa"});
+  }
+}
+
+/* ---------- hisob-kitob ---------- */
+const inMonth = (d,k) => ym(d)===k;
+function stats(k){
+  const sales=DATA.sales.filter(x=>inMonth(x.d,k));
+  const exps=DATA.exps.filter(x=>inMonth(x.d,k) && x.type.toLowerCase()!=="egasi oldi");
+  const leads=DATA.leads.filter(x=>inMonth(x.d,k));
+  const rev=sales.reduce((a,x)=>a+x.sum,0), exp=exps.reduce((a,x)=>a+x.sum,0);
+  const cnt=sales.filter(x=>x.isSale).length;
+  return {rev, exp, profit:rev-exp, leads:leads.length, sales:cnt, conv: leads.length ? cnt/leads.length*100 : null, salesRows:sales, expRows:exps, leadRows:leads};
+}
+function delta(cur, prev, kind){
+  if(cur===null || prev===null) return {txt:"o'tgan oy bilan solishtirib bo'lmaydi", cls:"flat"};
+  if(kind==="pp"){
+    const d=cur-prev; if(Math.abs(d)<0.05) return {txt:"o'zgarmadi", cls:"flat"};
+    return {txt:(d>0?"▲ +":"▼ −")+Math.abs(d).toFixed(1).replace(".",",")+" p.p. o'tgan oyga nisbatan", cls:d>0?"up":"down"};
+  }
+  if(cur===prev) return {txt:"o'zgarmadi", cls:"flat"};
+  if(prev===0) return {txt:(cur>0?"▲ ":"▼ ")+"o'tgan oy 0 edi", cls:cur>0?"up":"down"};
+  const p=(cur-prev)/Math.abs(prev)*100;
+  return {txt:(p>0?"▲ +":"▼ −")+Math.abs(Math.round(p))+"% o'tgan oyga nisbatan", cls:p>0?"up":"down"};
+}
+
+/* ---------- chizish ---------- */
+let charts={};
+const HAS_CHART = typeof Chart !== "undefined";   // internet bo'lmasa grafik kutubxonasi yuklanmaydi
+function chart(id, cfg){
+  if(!HAS_CHART){ toggleEmpty(id, true, "Grafik uchun internet kerak"); return; }
+  if(charts[id]) charts[id].destroy(); charts[id]=new Chart(document.getElementById(id), cfg);
+}
+if(HAS_CHART){ Chart.defaults.font.family="Montserrat, sans-serif"; Chart.defaults.color=C.muted; }
+
+function render(k){
+  const s=stats(k), p=stats(prevYm(k));
+  const cards=[
+    ["Daromad", som(s.rev), delta(s.rev,p.rev)],
+    ["Xarajat", som(s.exp), delta(s.exp,p.exp)],
+    ["Foyda", som(s.profit), delta(s.profit,p.profit)],
+    ["Lidlar", fmt(s.leads), delta(s.leads,p.leads)],
+    ["Sotuvlar soni", fmt(s.sales), delta(s.sales,p.sales)],
+    ["Konversiya", s.conv===null ? "—" : s.conv.toFixed(1).replace(".",",")+"%", s.conv===null ? {txt:"bu oyda lid yo'q", cls:"flat"} : delta(s.conv,p.conv,"pp")]
+  ];
+  document.getElementById("kpis").innerHTML=cards.map(([t,v,d])=>
+    `<div class="kpi"><div class="t">${t}</div><div class="v">${v}</div><div class="d ${d.cls}">${d.txt}</div></div>`).join("");
+
+  // kunlik daromad
+  const [y,m]=k.split("-").map(Number), days=new Date(y,m,0).getDate();
+  const daily=Array(days).fill(0); s.salesRows.forEach(x=>daily[x.d.getDate()-1]+=x.sum);
+  chart("cDaily",{type:"line",data:{labels:daily.map((_,i)=>i+1),datasets:[{data:daily,borderColor:C.gold,backgroundColor:"rgba(140,106,59,.12)",fill:true,cubicInterpolationMode:"monotone",pointRadius:daily.map(v=>v?3:0)}]},
+    options:{maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{title:t=>t[0].label+"-"+OYLAR[m-1].toLowerCase(),label:c=>som(c.parsed.y)}}},
+      scales:{x:{grid:{display:false}},y:{beginAtZero:true,grid:{color:C.line},ticks:{callback:v=>v>=1e6?(v/1e6).toString().replace(".",",")+" mln":fmt(v)}}}}});
+
+  // xarajat turlari: 5 ta eng kattasi + Boshqa
+  const byType={}; s.expRows.forEach(x=>byType[x.type]=(byType[x.type]||0)+x.sum);
+  let ent=Object.entries(byType).sort((a,b)=>b[1]-a[1]);
+  if(ent.length>5){ const rest=ent.slice(5).reduce((a,e)=>a+e[1],0); ent=ent.slice(0,5); const b=ent.find(e=>e[0]==="Boshqa"); if(b) b[1]+=rest; else ent.push(["Boshqa",rest]); }
+  chart("cExp",{type:"doughnut",data:{labels:ent.map(e=>e[0]),datasets:[{data:ent.map(e=>e[1]),backgroundColor:PIE,borderColor:"#fff",borderWidth:2}]},
+    options:{maintainAspectRatio:false,cutout:"58%",plugins:{legend:{position:"bottom",labels:{boxWidth:12,padding:10}},tooltip:{callbacks:{label:c=>c.label+": "+som(c.parsed)}}}}});
+  toggleEmpty("cExp", !ent.length, "Bu oyda xarajat yozilmagan");
+
+  // lidlar manbalar bo'yicha
+  const bySrc={}; s.leadRows.forEach(x=>bySrc[x.src]=(bySrc[x.src]||0)+1);
+  const src=Object.entries(bySrc).sort((a,b)=>b[1]-a[1]);
+  chart("cSrc",{type:"bar",data:{labels:src.map(e=>e[0]),datasets:[{data:src.map(e=>e[1]),backgroundColor:C.gold,borderRadius:6,maxBarThickness:48}]},
+    options:{maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{grid:{display:false}},y:{beginAtZero:true,ticks:{precision:0},grid:{color:C.line}}}}});
+  toggleEmpty("cSrc", !src.length, "Bu oyda lid yo'q");
+  toggleEmpty("cDaily", !s.salesRows.length, "Bu oyda sotuv yozilmagan");
+}
+function toggleEmpty(id, empty, msg){
+  if(!HAS_CHART){ empty=true; msg="Grafik uchun internet kerak"; }
+  const box=document.getElementById(id).parentElement;
+  let e=box.querySelector(".empty"); if(!e){ e=document.createElement("div"); e.className="empty"; box.appendChild(e); }
+  e.textContent=msg; e.style.display=empty?"block":"none";
+  document.getElementById(id).style.display=empty?"none":"block";
+}
+function renderLeads(){
+  const last=[...DATA.leads].sort((a,b)=>b.d-a.d).slice(0,10);
+  const two=n=>String(n).padStart(2,"0");
+  document.getElementById("leads").innerHTML = last.length ? last.map(l=>
+    `<tr><td>${esc(l.name)}</td><td>${two(l.d.getDate())}.${two(l.d.getMonth()+1)}.${l.d.getFullYear()}</td><td><span class="tag">${esc(l.src)}</span></td><td class="hide-sm">${esc(l.phone)}</td></tr>`).join("")
+    : `<tr><td colspan="4" class="empty">Hali lid yo'q</td></tr>`;
+}
+
+/* ---------- ishga tushirish ---------- */
+async function getCSV(url){
+  const r=await fetch(url,{cache:"no-store"}); const t=await r.text();
+  if(!r.ok || /^\s*<!DOCTYPE|^\s*<html/i.test(t)) throw new Error("ochilmadi");
+  return parseCSV(t);
+}
+async function init(){
+  const names={sotuvlar:"Sotuvlar",xarajatlar:"Xarajatlar",lidlar:"Lidlar"}, failed=[];
+  const loaders={sotuvlar:loadSales,xarajatlar:loadExps,lidlar:loadLeads};
+  await Promise.all(Object.entries(SOURCES).map(async([key,url])=>{
+    try{ loaders[key](await getCSV(url)); }
+    catch(e){
+      // Internet yoki jadval ochilmasa — faylning ichidagi oxirgi saqlangan nusxa ishlatiladi
+      failed.push(names[key]);
+      loaders[key](parseCSV(SNAPSHOT[key]));
+    }
+  }));
+  if(failed.length){
+    const el=document.getElementById("error"); el.hidden=false;
+    el.textContent="Jadvalga ulanib bo'lmadi ("+failed.join(", ")+"). Internet ulanganini tekshirib, sahifani yangilang.";
+  }
+
+  const now=new Date(), cur=ym(now), keys=new Set([cur]);
+  [...DATA.sales,...DATA.exps,...DATA.leads].forEach(x=>keys.add(ym(x.d)));
+  const sel=document.getElementById("month");
+  sel.innerHTML=[...keys].sort().reverse().map(k=>`<option value="${k}">${ymLabel(k)}</option>`).join("");
+  // Odatda joriy oy; agar unda hali sotuv ham, xarajat ham yo'q bo'lsa — sotuv bor oxirgi oy
+  const hasData=k=>DATA.sales.some(x=>ym(x.d)===k)||DATA.exps.some(x=>ym(x.d)===k);
+  let start=cur;
+  if(!hasData(cur)){ const last=[...keys].filter(hasData).sort().pop(); if(last) start=last; }
+  sel.value=start; sel.onchange=()=>render(sel.value);
+  render(start); renderLeads();
+
+  const bad=SKIP.sotuvlar+SKIP.xarajatlar+SKIP.lidlar, sk=document.getElementById("skipped");
+  if(bad){
+    const parts=Object.entries(SKIP).filter(e=>e[1]).map(([k,v])=>names[k]+": "+v);
+    sk.textContent=bad+" ta qator o'qilmadi (sana yoki summa noto'g'ri yozilgan) — "+parts.join(", ")+".";
+    sk.classList.add("warn");
+  } else sk.textContent="Barcha qatorlar o'qildi.";
+  document.getElementById("updated").textContent="Ma'lumot yangilandi: "+now.toLocaleString("ru-RU").replace(",","");
+}
+init();
+</script>
+</body>
+</html>
